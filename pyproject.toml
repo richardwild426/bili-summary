@@ -1,0 +1,22 @@
+[project]
+name = "bili-summary"
+version = "0.1.0"
+description = "Private Bilibili stock review reports for Feishu"
+requires-python = ">=3.11"
+dependencies = ["httpx>=0.27,<1", "playwright>=1.48,<2"]
+
+[project.scripts]
+bili-summary = "bili_summary.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.sdist]
+include = ["/bili_summary", "/tests", "/README.md", "/.env.example", "/uv.lock"]
+
+[dependency-groups]
+dev = ["pytest>=8,<10"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
