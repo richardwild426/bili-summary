@@ -17,7 +17,17 @@ TZ = ZoneInfo("Asia/Taipei")
 START = time(23, 0)
 END = time(23, 45)
 BV_ID = re.compile(r"BV[A-Za-z0-9]{10}")
+DEFAULT_TAG = "#投资/每日复盘"
+UP_TAGS = (("作手海峡", "#投资/每日复盘/作手海峡"),
+           ("鳄鱼派", "#投资/每日复盘/鳄鱼派"))
 LOG = logging.getLogger("bili_summary")
+
+
+def tag_for(title: str, up_name: str = "") -> str:
+    for keyword, tag in UP_TAGS:
+        if keyword in title or keyword in up_name:
+            return tag
+    return DEFAULT_TAG
 
 
 def diagnostic(exc):
@@ -76,7 +86,7 @@ class Workflow:
             if self.make_report is None:
                 checkpoint(self.db, bvid, "awaiting_model")
                 return "awaiting_model"
-            report = self.make_report(job["title"], day, segments)
+            report = self.make_report(job["title"], day, segments, tag=tag_for(job["title"]))
             validate_report(report, segments)
             checkpoint(self.db, bvid, "summary_ready", report=report)
         else:
@@ -86,7 +96,7 @@ class Workflow:
         if not paths or not all(path.is_file() and path.stat().st_size for path in paths):
             dest = self.root / "reports" / day.isoformat() / bvid
             dest.mkdir(parents=True, exist_ok=True)
-            paths = self.render(job["title"], day, report, dest)
+            paths = self.render(job["title"], day, report, dest, tag=tag_for(job["title"]))
             if not paths or not all(p.is_file() and p.stat().st_size for p in paths):
                 raise ValueError("Renderer produced no images")
             checkpoint(self.db, bvid, "images_ready",

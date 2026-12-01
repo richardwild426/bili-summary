@@ -16,7 +16,7 @@ from .bilibili import Bilibili
 from .feishu import Feishu
 from .report import render_report, summarize, validate_report
 from .store import open_store, read_store, set_delivery
-from .workflow import Workflow, diagnostic, in_schedule, local_now
+from .workflow import Workflow, diagnostic, in_schedule, local_now, tag_for
 
 LOG = logging.getLogger("bili_summary")
 

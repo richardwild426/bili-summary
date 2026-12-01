@@ -9,7 +9,15 @@ from bili_summary import cli
 from bili_summary.bilibili import SubtitlePending
 from bili_summary.feishu import DeliveryUnknown, FeishuError
 from bili_summary.store import open_store
-from bili_summary.workflow import TZ, Workflow, in_schedule
+from bili_summary.workflow import TZ, Workflow, in_schedule, tag_for
+
+
+def test_tag_for_matches_title_or_uploader():
+    assert tag_for("复盘｜指数新低还有机会吗？") == "#投资/每日复盘"
+    assert tag_for("随便什么标题", "作手海峡") == "#投资/每日复盘/作手海峡"
+    assert tag_for("【鳄鱼派】今天聊流动性") == "#投资/每日复盘/鳄鱼派"
+    assert tag_for("作手海峡：11月30日复盘") == "#投资/每日复盘/作手海峡"
+    assert tag_for("随机标题", "路人甲") == "#投资/每日复盘"
 
 DAY = date(2026, 11, 30)
 BV = "BV1ab411c7XY"
@@ -23,7 +31,8 @@ def source(*videos):
     return result
 
 
-def draw(title, day, report, dest):
+def draw(title, day, report, dest, tag="#投资/每日复盘"):
+    assert isinstance(tag, str) and tag.startswith("#投资/每日复盘")
     image = dest / "page.png"
     image.write_bytes(b"image-stub")
     return [image]
@@ -189,8 +198,15 @@ def test_cli_cached_model_render_send_end_to_end(tmp_path, monkeypatch):
             assert body["model"] == "demo-model"
             assert request.headers["Authorization"] == "Bearer demo-key"
             assert len(json.loads(body["messages"][1]["content"])["captions"]) == len(SAMPLE["segments"])
-            response = {"choices": [{"finish_reason": "stop", "message": {
-                "content": json.dumps(SAMPLE["report"], ensure_ascii=False)}}]}
+            assert body["stream"] is True
+            content = json.dumps(SAMPLE["report"], ensure_ascii=False)
+            frames = ["data: " + json.dumps({"choices": [{"delta": {"content": content}}]},
+                                            ensure_ascii=False),
+                      "data: [DONE]"]
+            response = httpx.Response(200, text="\n\n".join(frames) + "\n\n",
+                                      headers={"content-type": "text/event-stream"})
+            requests.append(step)
+            return response
         elif step == "/open-apis/auth/v3/tenant_access_token/internal":
             response = {"code": 0, "tenant_access_token": "t_mock"}
         elif step == "/open-apis/im/v1/images":
