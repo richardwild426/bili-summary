@@ -211,11 +211,14 @@ def test_cli_cached_model_render_send_end_to_end(tmp_path, monkeypatch):
             response = {"code": 0, "tenant_access_token": "t_mock"}
         elif step == "/open-apis/im/v1/images":
             assert b"\x89PNG\r\n\x1a\n" in request.content
-            response = {"code": 0, "data": {"image_key": f"img_{len(requests)}"}}
+            assert "/open-apis/im/v1/images" not in requests  # only one upload
+            response = {"code": 0, "data": {"image_key": "img_only"}}
         elif step == "/open-apis/im/v1/messages":
             payload = json.loads(request.content)
             assert payload["receive_id"] == "oc_demo"
-            assert json.loads(payload["content"])["zh_cn"]["content"][0][0]["tag"] == "img"
+            assert payload["msg_type"] == "image"
+            assert "title" not in payload
+            assert json.loads(payload["content"]) == {"image_key": "img_only"}
             response = {"code": 0, "data": {"message_id": "om_demo"}}
         else:
             raise AssertionError(step)

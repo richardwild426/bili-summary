@@ -1,4 +1,4 @@
-"""Send an ordered set of report pages in a single Feishu group message."""
+"""Send the rendered report images as bare Feishu image messages."""
 
 import json
 from pathlib import Path
@@ -64,8 +64,13 @@ class Feishu:
         self._transport = transport
 
     def send(self, title: str, images: list[Path], request_id: str) -> str:
-        if not images or not title.strip():
-            raise FeishuError("A report title and at least one image are required")
+        """Send images[0] as a single bare image message; return its message_id.
+
+        Only one message with exactly one image is sent; title is kept in the
+        signature for callers but never enters the message.
+        """
+        if not images:
+            raise FeishuError("At least one report image is required")
         if not request_id.strip() or len(request_id) > 50:
             raise FeishuError("Feishu request ID must be 1 to 50 characters")
 
@@ -76,21 +81,16 @@ class Feishu:
                           json={"app_id": self._app_id, "app_secret": self._app_secret})
             client.headers["Authorization"] = "Bearer " + _required_string(
                 token, "tenant_access_token", FeishuError)
-            rows = []
-            for i, path in enumerate(images, start=1):
-                try:
-                    with path.open("rb") as stream:
-                        upload = _post(client, "im/v1/images", f"Upload page {i}",
-                                       data={"image_type": "message"},
-                                       files={"image": (f"report-{i}.png", stream, "image/png")})
-                except OSError:
-                    raise FeishuError(f"Cannot read report image for page {i}") from None
-                key = _required_string(upload.get("data"), "image_key", FeishuError)
-                rows.append([{"tag": "img", "image_key": key}])
-
-            body = {"receive_id": self._chat_id, "msg_type": "post", "uuid": request_id,
-                    "content": json.dumps({"zh_cn": {"title": title, "content": rows}},
-                                          ensure_ascii=False)}
+            try:
+                with images[0].open("rb") as stream:
+                    upload = _post(client, "im/v1/images", "Upload report image",
+                                   data={"image_type": "message"},
+                                   files={"image": ("report.png", stream, "image/png")})
+            except OSError:
+                raise FeishuError("Cannot read report image") from None
+            key = _required_string(upload.get("data"), "image_key", FeishuError)
+            body = {"receive_id": self._chat_id, "msg_type": "image", "uuid": request_id,
+                    "content": json.dumps({"image_key": key}, ensure_ascii=False)}
             receipt = _post(client, "im/v1/messages", "Send report", sending=True,
                             params={"receive_id_type": "chat_id"}, json=body)
             return _required_string(receipt.get("data"), "message_id", DeliveryUnknown)

@@ -14,14 +14,15 @@ def bot(handler):
     return Feishu("demo-app", "demo-secret", "oc_demo", transport=httpx.MockTransport(handler))
 
 
-def test_sends_one_post_with_images_in_order_and_stable_uuid(tmp_path):
+def test_sends_exactly_one_bare_image_message_with_first_image_only(tmp_path):
     images = []
     for name in ("first.png", "second.png"):
         path = tmp_path / name
         path.write_bytes(f"synthetic-{name}".encode())
         images.append(path)
     calls = []
-    keys = iter(("img_first", "img_second"))
+    sent = []
+    uploads = []
 
     def handle(req):
         path = req.url.path
@@ -35,24 +36,26 @@ def test_sends_one_post_with_images_in_order_and_stable_uuid(tmp_path):
         assert req.headers["Authorization"] == "Bearer demo-token"
         if path.endswith("/images"):
             assert b'name="image_type"' in req.content and b"message" in req.content
-            assert f"synthetic-{images[len(calls) - 2].name}".encode() in req.content
-            return success(data={"image_key": next(keys)})
+            assert f"synthetic-{images[0].name}".encode() in req.content
+            assert f"synthetic-{images[1].name}".encode() not in req.content
+            uploads.append(path)
+            return success(data={"image_key": "img_first"})
         body = json.loads(req.content)
         assert req.url.params["receive_id_type"] == "chat_id"
-        assert body["uuid"] == "fixed-uuid"
-        assert body["receive_id"] == "oc_demo" and body["msg_type"] == "post"
-        assert json.loads(body["content"]) == {
-            "zh_cn": {"title": "当期复盘", "content": [
-                [{"tag": "img", "image_key": "img_first"}],
-                [{"tag": "img", "image_key": "img_second"}],
-            ]}
-        }
-        return success(data={"message_id": "om_receipt"})
+        assert body["receive_id"] == "oc_demo" and body["msg_type"] == "image"
+        assert "title" not in body and "post" != body["msg_type"]
+        content = json.loads(body["content"])
+        assert set(content) == {"image_key"}
+        assert content["image_key"] == "img_first"
+        sent.append((body.get("uuid"), content["image_key"]))
+        return success(data={"message_id": "om_1"})
 
-    assert bot(handle).send("当期复盘", images, "fixed-uuid") == "om_receipt"
+    assert bot(handle).send("当期复盘", images, "fixed-uuid") == "om_1"
+    assert sent == [("fixed-uuid", "img_first")]
+    assert uploads == ["/open-apis/im/v1/images"]
     assert calls == [
         "/open-apis/auth/v3/tenant_access_token/internal", "/open-apis/im/v1/images",
-        "/open-apis/im/v1/images", "/open-apis/im/v1/messages",
+        "/open-apis/im/v1/messages",
     ]
 
 
